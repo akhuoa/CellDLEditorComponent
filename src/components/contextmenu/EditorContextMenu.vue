@@ -1,5 +1,8 @@
 <template lang="pug">
-    ContextMenu(ref="menu" :model="items")
+    ContextMenu(
+        ref="menu" :model="items"
+        :appendTo="overlayContainer ?? 'body'"
+    )
         template(#item="{ item, props, root }")
             a(v-bind="props.action")
                 .p-icon(:class="item.icon")
@@ -25,6 +28,7 @@ useThemeCssVariables('contextmenu')
 import { EDITOR_ACTION, editorActionMap, keyName } from '#editor/editor/actions'
 
 import { EDITOR_EVENTS_KEY, type EditorStatus } from '#root/utils/editor-types'
+import { OVERLAY_CONTAINER_KEY } from '#root/utils/overlays'
 
 //==============================================================================
 
@@ -35,6 +39,9 @@ const props = defineProps<{
 
 // Events go to the editor this component is part of
 const editorEvents = vue.inject(EDITOR_EVENTS_KEY, document)
+
+// Show the menu within the editor's DOM, not in `document.body`
+const overlayContainer = vue.inject(OVERLAY_CONTAINER_KEY, vue.ref(null))
 
 const menu = vue.ref()
 
