@@ -74,7 +74,9 @@ import {
 
 //==============================================================================
 
-import './style.css'
+// Our CSS (./style.css) is used by the editor's tooltips, which are in the editor's shadow
+// root, so it is imported by the editor's stylesheet (see assets/style.css), not here,
+// where it would be put into the document's head
 
 import './bgrdf'    // Run set up code
 import { BGF_ONTOLOGY_URI, bgRdfStatements } from './bgrdf'

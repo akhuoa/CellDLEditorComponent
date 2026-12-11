@@ -22,8 +22,9 @@ limitations under the License.
 import * as vue from 'vue'
 import { useTippy } from "vue-tippy"
 
-import '#root/assets/svgContent.css'
-// Also needed inside each editor's shadow root, where diagram content is styled via `:host` rules
+import { OVERLAY_CONTAINER_CLASS, overlayContainerFor } from '#root/utils/overlays'
+
+// Only used inside each editor's shadow root, where diagram content is styled via `:host` rules
 import svgContentCss from '#root/assets/svgContent.css?inline'
 
 import type { CellDLObject } from '#editor/celldlObjects'
@@ -65,11 +66,16 @@ import {
     MEMBRANE_STROKE_WIDTH
 } from '#root/utils/styling'
 
-document.documentElement.style.setProperty('--editor-compartment-fill', COMPARTMENT_BACKGROUND)
-document.documentElement.style.setProperty('--editor-membrane-colour', MEMBRANE_COLOUR)
-document.documentElement.style.setProperty('--editor-membrane-gap', String(MEMBRANE_GAP))
-document.documentElement.style.setProperty('--editor-membrane-radius', String(MEMBRANE_CORNER_RADIUS))
-document.documentElement.style.setProperty('--editor-membrane-width', String(MEMBRANE_STROKE_WIDTH))
+// Variables used by the diagram's stylesheet (`svgContent.css`). They are defined on the
+// diagram's shadow host (see `CellDLEditor.mount()`), rather than on the document's
+// `<html>` element, so that they don't affect the editor's host.
+const DIAGRAM_VARIABLES_CSS = `:host {
+    --editor-compartment-fill: ${COMPARTMENT_BACKGROUND};
+    --editor-membrane-colour: ${MEMBRANE_COLOUR};
+    --editor-membrane-gap: ${MEMBRANE_GAP};
+    --editor-membrane-radius: ${MEMBRANE_CORNER_RADIUS};
+    --editor-membrane-width: ${MEMBRANE_STROKE_WIDTH};
+}`
 
 //==============================================================================
 
@@ -106,6 +112,14 @@ function fromEditableElement(event: KeyboardEvent): boolean {
          || target instanceof HTMLInputElement
          || target instanceof HTMLTextAreaElement
          || target instanceof HTMLSelectElement)
+}
+
+// Is a key event from one of the editor's overlays (the context menu, a dropdown)?
+
+function fromOverlay(event: KeyboardEvent): boolean {
+    return event.composedPath().some((node) => {
+        return node instanceof Element && node.classList.contains(OVERLAY_CONTAINER_CLASS)
+    })
 }
 
 //==============================================================================
@@ -275,7 +289,7 @@ export class CellDLEditor {
         this.#shadowRoot = shadowHost.attachShadow({ mode: 'open' })
         const shadowStyle = document.createElement('style')
         // The diagram fills the host (`display: block` so no space is added below it)
-        shadowStyle.textContent = `${svgContentCss}\n:host > svg { display: block; width: 100%; height: 100%; }`
+        shadowStyle.textContent = `${svgContentCss}\n${DIAGRAM_VARIABLES_CSS}\n:host > svg { display: block; width: 100%; height: 100%; }`
         this.#shadowRoot.append(shadowStyle)
 
         // Create a panzoom handler
@@ -316,13 +330,18 @@ export class CellDLEditor {
         // Browsers don't always move focus out of an element when it's hidden (e.g. with
         // `display: none` when switching tabs), so also check the editor is visible.
         const visible = () => editorRoot.checkVisibility({ visibilityProperty: true })
+        // The editor's overlays are within its root element (see utils/overlays.ts), but
+        // they handle their keys themselves, as they did when they were in the document's
+        // body: the context menu runs its items' shortcuts (see EditorContextMenu.vue), and
+        // a dropdown is navigated with the keyboard. So their keys are not for the diagram
+        // (otherwise a shortcut used while the context menu has the focus would act twice).
         editorRoot.addEventListener('keydown', (event: KeyboardEvent) => {
-            if (visible()) {
+            if (visible() && !fromOverlay(event)) {
                 this.#keyDownEvent(event)
             }
         }, { signal })
         editorRoot.addEventListener('keyup', (event: KeyboardEvent) => {
-            if (visible()) {
+            if (visible() && !fromOverlay(event)) {
                 this.#keyUpEvent(event)
             }
         }, { signal })
@@ -341,7 +360,9 @@ export class CellDLEditor {
             hideOnClick: false,
             trigger: 'manual',
             arrow: true,
-            followCursor: true
+            followCursor: true,
+            // Keep the tooltip within the editor's DOM (and so its root), not `document.body`
+            appendTo: overlayContainerFor
         })
         if (tippy.value) {
             this.#tooltip = tippy

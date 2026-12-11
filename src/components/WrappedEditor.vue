@@ -1,5 +1,5 @@
 <template lang="pug">
-    .celldl-editor.flex.flex-col
+    .celldl-editor.flex.flex-col(:class="{ 'celldl-dark-mode': darkMode }")
         main.editor-pane.relative.flex.flex-col.grow
             EditorToolbar.editor-bar-h(
                 v-if="!readOnly"
@@ -16,6 +16,8 @@
         footer.status-bar
             span.status-msg(ref="statusMsg")
             span.status-pos(ref="statusPos")
+        <!-- Tooltips, the context menu, and dropdowns are shown in here (see utils/overlays.ts) -->
+        div.celldl-overlay-container(ref="overlayContainer")
 </template>
 
 <script setup lang="ts">
@@ -23,18 +25,15 @@
 
 import * as vue from 'vue'
 
-import primeVueAuraTheme from '@primeuix/themes/aura'
-import primeVueConfig from 'primevue/config'
-
-import vueTippy from 'vue-tippy'
-import 'tippy.js/dist/tippy.css'
+import { css as primeVueCss } from 'virtual:celldl-editor-primevue-css'
 
 //==============================================================================
 
-import '#root/assets/style.css'
-import '#root/assets/icons.css'
+import editorCss from '#root/assets/style.css?inline'
 
 import * as vueCommon from '#root/utils/vueCommon'
+import { useShadowCompat } from '#root/utils/shadowCompat'
+import { OVERLAY_CONTAINER_KEY, trackOverlayContainer } from '#root/utils/overlays'
 
 import { CellDLDiagram } from '#editor/diagram'
 import { CellDLEditor } from '#editor/editor'
@@ -134,39 +133,40 @@ export type EditorData = {
 //==============================================================================
 //==============================================================================
 
-// Setup PrimeVue's theme, vue-tippy, and our plugins
+// The editor is rendered in a shadow root, in its own Vue app, which has its own
+// PrimeVue and vue-tippy (see editorElement.ts)
 
-const crtInstance = vue.getCurrentInstance()
+const host = vue.useHost()
+const shadowRoot = vue.useShadowRoot()
+
+useShadowCompat(host)
+
+// Put our global styles into our shadow root. (Vue puts our components' styles into
+// it, before our root element.) Our own styles come first and PrimeVue's last, which
+// is the order they had in a document.
+
+function createStyleElement(css: string, name: string): HTMLStyleElement {
+    const style = document.createElement('style')
+    style.setAttribute('data-celldl-style', name)
+    style.textContent = css
+    return style
+}
+
+if (shadowRoot) {
+    shadowRoot.prepend(createStyleElement(editorCss, 'editor'))
+    vue.onMounted(() => {
+        shadowRoot.append(createStyleElement(primeVueCss, 'primevue'))
+    })
+}
+
+// Register our Bondgraph and Drawing plugins with the component library manager
 
 const componentLibraryPlugin = new ComponentLibraryPlugin()
 
-if (crtInstance) {
-    const app = crtInstance.appContext.app
+componentLibraryPlugin.registerPlugin(new BondgraphPlugin())
+componentLibraryPlugin.registerPlugin(new DrawingPlugin())
 
-    if (!app.config.globalProperties.$primevue) {
-        app.use(primeVueConfig as unknown as vue.Plugin, {
-            theme: {
-                preset: primeVueAuraTheme,
-                options: {
-                    darkModeSelector: '.celldl-dark-mode'
-                }
-            }
-        })
-    }
-
-    // Install vue-tippy once per app, as several editors may be in it. (Its plugin
-    // registers a `tippy` directive but no global property, so check for that.)
-    if (!app.directive('tippy')) {
-        app.use(vueTippy)
-    }
-
-    // Register our Bondgraph and Drawing plugins with the component library manager
-
-    componentLibraryPlugin.registerPlugin(new BondgraphPlugin())
-    componentLibraryPlugin.registerPlugin(new DrawingPlugin())
-
-// WIP    componentLibraryPlugin.registerPlugin(new ElectricalPlugin())
-}
+// WIP componentLibraryPlugin.registerPlugin(new ElectricalPlugin())
 
 //==============================================================================
 //==============================================================================
@@ -174,6 +174,12 @@ if (crtInstance) {
 const svgContainer = vue.ref(null)
 const statusMsg = vue.useTemplateRef<HTMLElement>('statusMsg')
 const statusPos = vue.useTemplateRef<HTMLElement>('statusPos')
+const overlayContainer = vue.useTemplateRef<HTMLElement>('overlayContainer')
+
+// Our child components show their overlays in our overlay container
+vue.provide(OVERLAY_CONTAINER_KEY, overlayContainer)
+
+let stopTrackingOverlayContainer: (() => void)|undefined
 
 let celldlDiagram: CellDLDiagram|undefined
 
@@ -214,14 +220,14 @@ celldlEditor.events.addEventListener('diagram-click', (event: Event) => {
 
 //==============================================================================
 
-vueCommon.useTheme().setTheme(props.theme)
+// Our theme. Dark mode is a class of our root element, for our own styles, and an
+// attribute of our shadow host, for PrimeVue's (see scripts/primevue.css.plugin.ts).
 
-vue.watch(
-    () => props.theme,
-    () => {
-        vueCommon.useTheme().setTheme(props.theme)
-    }
-)
+const darkMode = vueCommon.useDarkMode(() => props.theme)
+
+vue.watchEffect(() => {
+    host?.setAttribute('data-celldl-theme', darkMode.value ? 'dark' : 'light')
+})
 
 //==============================================================================
 
@@ -439,6 +445,9 @@ vue.watch(
 let unmounted = false
 
 vue.onMounted(async () => {
+    if (overlayContainer.value) {
+        stopTrackingOverlayContainer = trackOverlayContainer(overlayContainer.value)
+    }
     if (svgContainer.value) {
         const svgContainerElement: HTMLElement = svgContainer.value
         window.setTimeout(async () => {
@@ -460,6 +469,10 @@ vue.onMounted(async () => {
             })
         })
     }
+})
+
+vue.onBeforeUnmount(() => {
+    stopTrackingOverlayContainer?.()
 })
 
 vue.onUnmounted(() => {
@@ -512,5 +525,21 @@ vue.onUnmounted(() => {
 }
 .status-pos {
     float: right;
+}
+.celldl-overlay-container {
+    position: fixed;
+    top: 0;
+    left: 0;
+    /* The viewport's size, so that overlays (which are absolutely positioned within the
+       container) have the same room to lay out as in the document's body. (With no
+       width, a tooltip would shrink to its narrowest width.) */
+    width: 100vw;
+    height: 100vh;
+    overflow: visible;
+    pointer-events: none;
+    z-index: 99999;
+}
+.celldl-overlay-container > :deep(*) {
+    pointer-events: auto;
 }
 </style>

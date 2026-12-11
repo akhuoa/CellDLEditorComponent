@@ -100,6 +100,34 @@ export interface EditorStatus {
 }
 ```
 
+## Style isolation
+
+The editor renders itself in its own [shadow root](https://developer.mozilla.org/en-US/docs/Web/API/Web_components/Using_shadow_DOM), so:
+
+- your application's styles don't affect the editor; and
+- the editor's styles (including those of PrimeVue, which the editor uses with its own theme) don't affect your application.
+
+This means that:
+
+- there is no stylesheet to import (`@celldl/editor/style.css` is now an empty file, kept so that existing imports don't break);
+- the editor has its own Vue app, so it installs nothing into yours (e.g. PrimeVue or vue-tippy);
+- the `theme` prop applies to each editor, not to the whole page;
+- the editor's sizes don't depend on the font size of your page's `<html>` element; and
+- the editor's only style in your document is a `@font-face` rule for its icon font (a `@font-face` rule doesn't work in a shadow root).
+
+The editor can itself be used in an application's shadow root.
+
+### Keyboard focus
+
+By default, the editor shows no outline when its canvas has the keyboard focus. If your application shows focus outlines, it can give the editor's canvas one with two CSS variables, set on the editor or on any element that contains it:
+
+```css
+.my-editor-container {
+  --celldl-editor-focus-outline: 2px solid royalblue;
+  --celldl-editor-focus-outline-offset: 2px;
+}
+```
+
 ## index.html
 
 The `Content-Security-Policy` **must** allow `data:` connections and Wasm to be evaluated, for instance:
@@ -138,8 +166,6 @@ The Vue component provoides access to all of the Editor's features:
 ```
 ```typescript
 import * as vue from 'vue';
-
-import '@celldl/editor/style.css';
 
 import CellDLEditor from '@celldl/editor'
 import type { CellDLEditorCommand, EditorData, EditorStateData} from '@celldl/editor';

@@ -1,0 +1,32 @@
+/* Editor-wide variables and styles. These are part of the editor's main stylesheet,
+   so must only use selectors that can't affect a host's own elements. (The diagram's
+   styles are in `svgContent.css`, which is only used in the diagram's shadow root.) */
+
+:root {
+    --editor-border-color: var(--p-surface-500);;
+    --editor-tooltip-error: darkred;
+}
+
+:root {
+    --editor-canvas-background: #f8f8f8;
+    --editor-statusbar-background: #ececec;
+}
+
+:root {
+    --editor-button-hover: #ccc;
+}
+
+/* The diagram's compartment and membrane variables are defined in the diagram's
+   shadow root (see `CellDLEditor.mount()`). */
+
+.celldl-dark-mode {
+    --editor-canvas-background: var(--p-surface-800);
+    --editor-statusbar-background: var(--p-surface-700);
+}
+
+.tooltip-error > .tippy-box {
+    background-color: var(--editor-tooltip-error);
+}
+.tooltip-error > .tippy-box > .tippy-arrow {
+    color: var(--editor-tooltip-error);
+}

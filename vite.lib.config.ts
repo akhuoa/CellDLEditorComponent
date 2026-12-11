@@ -8,9 +8,22 @@ import vitePlugin from 'unplugin-vue-components/vite'
 import * as vite from 'vite'
 import dts from 'vite-plugin-dts'
 
+import { primeVueCssPlugin } from './scripts/primevue.css.plugin.ts'
+import {
+    EDITOR_COMPONENTS,
+    emptyStylesheetPlugin,
+    shadowCssPlugin,
+    stripIconFontFacePlugin
+} from './scripts/shadow.css.plugin.ts'
+
 const _dirname = path.dirname(url.fileURLToPath(import.meta.url))
 
 export default vite.defineConfig({
+    define: {
+        // The library bundles PrimeVue,
+        // so the editor has its own copy of it (see src/editorElement.ts).
+        __CELLDL_EDITOR_OWN_PRIMEVUE__: JSON.stringify(true)
+    },
     build: {
         lib: {
             entry: './src/index.ts',
@@ -52,11 +65,18 @@ export default vite.defineConfig({
     },
     plugins: [
         dts({
-            exclude: ['./app/**', './tests/**'],
+            exclude: ['./app/**', './scripts/**', './tests/**', './vite.config.ts', './vite.lib.config.ts', './vitest.config.ts'],
             insertTypesEntry: true
         }),
         tailwindcssPlugin(),
+        // The editor renders in a shadow root (see src/editorElement.ts)
+        stripIconFontFacePlugin(),
+        shadowCssPlugin(),
+        primeVueCssPlugin(),
         vuePlugin({
+            features: {
+                customElement: EDITOR_COMPONENTS
+            },
             script: {
                 fs: {
                     fileExists: (file: string) => fs.existsSync(file),
@@ -67,6 +87,7 @@ export default vite.defineConfig({
         }),
         vitePlugin({
             resolvers: [primeVueAutoImportResolver.PrimeVueResolver()]
-        })
+        }),
+        emptyStylesheetPlugin('CellDLEditor.css')
     ]
 })

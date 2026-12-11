@@ -42,3 +42,9 @@ components.d.ts
 
 # BG-RDF
 src/assets/bg-rdf/*
+
+# Vitest (e.g. screenshots of failed tests)
+.vitest/
+
+# The style isolation tests' reference screenshots, which are recorded by each test run
+tests/style-isolation/__screenshots__/
